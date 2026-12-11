@@ -186,7 +186,7 @@ public class BlackwoodSolver {
     // same reasoning, same format, so both are grep-able the same way.
     private static final Path COMPLETED_LINKS_LOG = Path.of("logs", "java_port_completed_links.log");
 
-    private final int saveThreshold;
+    final int saveThreshold; // package-private: read by FlatSearch
     private final Path outputDir;
     private final int numWorkers;
     private final String piecesFilePath;
@@ -228,9 +228,10 @@ public class BlackwoodSolver {
     int[] boardOrderCol;
     int[] breakArray;
     int[] heuristicArray;
+    FlatSearch.Tables flatTables; // the tables above flattened for FlatSearch, rebuilt with them
 
     // Verification instrumentation -- see plan's "solve_index==0 edge case" note.
-    private final AtomicLong exhaustedAtSeedCount = new AtomicLong();
+    final AtomicLong exhaustedAtSeedCount = new AtomicLong();
 
     public BlackwoodSolver() {
         this(defaultSaveThreshold(), defaultOutputDir(), defaultWorkerCount(), "src/main/resources/JBlackwood_Pieces.txt");
@@ -390,6 +391,7 @@ public class BlackwoodSolver {
             }
         }
         applyNegativeFacts();
+        flatTables = new FlatSearch.Tables(this);
     }
 
     /**
@@ -491,6 +493,11 @@ public class BlackwoodSolver {
 
     /** As {@link #solvePuzzle(long)}, but with an injectable seed -- for a paired/controlled A/B comparison (e.g. TmpDoubleBreakBenchmark) rather than two independently-random runs. */
     SolveResult solvePuzzle(long nodeCap, long seed) {
+        return FlatSearch.solve(this, nodeCap, seed);
+    }
+
+    /** The original object-table loop, kept unchanged as the reference FlatSearch is checked against (and as the undo). */
+    SolveResult solvePuzzleClassic(long nodeCap, long seed) {
         boolean[] pieceUsed = new boolean[257];
         int[] cumulativeHeuristicSideCount = new int[256];
         int[] pieceIndexToTryNext = new int[256];
@@ -620,7 +627,7 @@ public class BlackwoodSolver {
      * without this gate, this path reproduces exactly the flood that moved the output off OneDrive
      * in the first place, just with fancier filenames.
      */
-    private void evaluateAndMaybeSave(BwRotatedPiece[] board, int maxSolveIndex) {
+    void evaluateAndMaybeSave(BwRotatedPiece[] board, int maxSolveIndex) {
         try {
             String boardString = BwUtil.buildBoardString(board, pieceByNumber);
             String link = boardString.substring(boardString.lastIndexOf("https://"));
